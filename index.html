@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Restaurant Delivery Dashboard</title>
+  <style>
+    /* --------- Simple reset --------- */
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body,#app{height:100%}
+    body{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial; background:#f4f6f9;color:#1f2937}
+
+    /* --------- Layout --------- */
+    .app{display:grid;grid-template-columns:260px 1fr;grid-template-rows:60px 1fr;gap:20px;height:100vh;padding:18px}
+    .sidebar{grid-row:1 / span 2;background:#0f172a;color:#fff;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:18px}
+    .logo{font-weight:700;font-size:18px;letter-spacing:0.4px}
+    .nav{display:flex;flex-direction:column;gap:8px}
+    .nav a{display:flex;gap:12px;align-items:center;padding:10px;border-radius:8px;color:#cbd5e1;text-decoration:none}
+    .nav a.active, .nav a:hover{background:linear-gradient(90deg,#0ea5a4,#6366f1);color:white}
+
+    .topbar{grid-column:2;grid-row:1;background:transparent;display:flex;align-items:center;justify-content:space-between;padding:6px 10px}
+    .search{display:flex;align-items:center;gap:10px}
+    .search input{padding:8px 12px;border-radius:10px;border:1px solid #e6eef6;background:white;min-width:260px}
+    .profile{display:flex;gap:12px;align-items:center}
+    .profile .avatar{width:40px;height:40px;border-radius:999px;background:#efefef;display:inline-flex;align-items:center;justify-content:center}
+
+    .content{grid-column:2;grid-row:2;background:transparent;padding:6px 2px;display:flex;flex-direction:column;gap:16px}
+
+    /* --------- Stats cards --------- */
+    .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+    .card{background:white;border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    .card h4{font-size:13px;color:#64748b;margin-bottom:8px}
+    .card p{font-size:20px;font-weight:700}
+
+    /* --------- Main panels --------- */
+    .panels{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+    .panel{background:white;border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+
+    /* Orders table */
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:12px 8px;text-align:left;font-size:14px;border-bottom:1px solid #eef2f7}
+    th{color:#475569;font-weight:700}
+    .badge{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:600;font-size:12px}
+    .badge.pending{background:#fff7ed;color:#92400e}
+    .badge.onroute{background:#eef2ff;color:#1e40af}
+    .badge.delivered{background:#ecfdf5;color:#166534}
+
+    /* driver list */
+    .drivers{display:flex;flex-direction:column;gap:8px}
+    .driver{display:flex;gap:12px;align-items:center;padding:10px;border-radius:10px;border:1px solid #eef2f6}
+
+    /* responsive */
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr;grid-template-rows:60px auto 1fr}
+      .sidebar{grid-row:2}
+      .topbar{grid-column:1}
+      .content{grid-column:1}
+      .cards{grid-template-columns:repeat(2,1fr)}
+      .panels{grid-template-columns:1fr}
+    }
+
+    /* small niceties */
+    .muted{color:#6b7280}
+    .small{font-size:13px}
+    .btn{cursor:pointer;border:none;padding:8px 12px;border-radius:8px}
+    .btn.primary{background:#0ea5a4;color:white}
+    .btn.ghost{background:transparent;border:1px solid #e6eef6}
+    .actions{display:flex;gap:8px}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center}
+    .modal{background:white;border-radius:12px;padding:18px;max-width:720px;width:94%}
+
+    /* small table scroll */
+    .table-wrap{overflow:auto;max-height:420px}
+  </style>
+</head>
+<body>
+  <div id="app" class="app">
+    <aside class="sidebar">
+      <div class="logo">🍽️ QuickBite Dashboard</div>
+
+      <nav class="nav">
+        <a class="active" href="#">Dashboard</a>
+        <a href="#">Orders</a>
+        <a href="#">Drivers</a>
+        <a href="#">Menu</a>
+        <a href="#">Settings</a>
+      </nav>
+
+      <div style="margin-top:auto;font-size:13px;opacity:0.9">
+        <div class="muted small">Version 1.0</div>
+        <div class="muted small">Local demo · uses sample data</div>
+      </div>
+    </aside>
+
+    <header class="topbar">
+      <div class="search">
+        <input id="globalSearch" placeholder="Search orders, addresses, customer..." />
+        <button class="btn ghost" id="refreshBtn">⟲ Refresh</button>
+      </div>
+      <div class="profile">
+        <div class="small muted">Welcome, Manager</div>
+        <div class="avatar">MB</div>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="cards">
+        <div class="card">
+          <h4>Total Orders</h4>
+          <p id="statOrders">—</p>
+          <div class="small muted">Last 24 hours</div>
+        </div>
+
+        <div class="card">
+          <h4>Revenue</h4>
+          <p id="statRevenue">—</p>
+          <div class="small muted">Today</div>
+        </div>
+
+        <div class="card">
+          <h4>Active Deliveries</h4>
+          <p id="statActive">—</p>
+          <div class="small muted">On the road</div>
+        </div>
+
+        <div class="card">
+          <h4>Available Drivers</h4>
+          <p id="statDrivers">—</p>
+          <div class="small muted">Ready to assign</div>
+        </div>
+      </section>
+
+      <section class="panels">
+        <div class="panel">
+          <h3 style="margin-bottom:12px">Recent Orders</h3>
+          <div style="display:flex;gap:10px;margin-bottom:12px;align-items:center">
+            <select id="filterStatus" class="small">
+              <option value="all">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="onroute">On route</option>
+              <option value="delivered">Delivered</option>
+            </select>
+            <button id="exportCsv" class="btn ghost small">Export CSV</button>
+            <div style="margin-left:auto" class="muted small">Updated: <span id="lastUpdated">—</span></div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="ordersTable">
+              <thead>
+                <tr><th>Order #</th><th>Customer</th><th>Address</th><th>Items</th><th>Amount</th><th>Status</th><th>Driver</th><th>Actions</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 style="margin-bottom:12px">Drivers</h3>
+          <div class="drivers" id="driversList"></div>
+          <div style="height:16px"></div>
+          <h4 style="margin:8px 0">Delivery heatmap (placeholder)</h4>
+          <div style="height:220px;border-radius:10px;border:1px dashed #e6eef6;display:flex;align-items:center;justify-content:center;color:#94a3b8">Map / chart placeholder</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal (hidden) -->
+  <div id="modalRoot" style="display:none"></div>
+
+  <script>
+    /***** Sample data: in real app you'd fetch these from an API *****/
+    const sampleDrivers = [
+      {id: 'd1', name:'Ravi Kumar', vehicle:'Bike - KA01', status:'available'},
+      {id: 'd2', name:'Sana Malik', vehicle:'Car - KA05', status:'on-delivery'},
+      {id: 'd3', name:'Arjun P', vehicle:'Bike - KA09', status:'available'},
+    ];
+
+    const sampleOrders = [
+      {id:1001, customer:'Anita S', address:'MG Road, Bengaluru', items:['Paneer Butter Masala','Naan'], amount:420, status:'pending', driverId:null, placedAt:'2025-09-10 09:40'},
+      {id:1002, customer:'Rahul G', address:'Koramangala', items:['Chicken Biryani'], amount:360, status:'onroute', driverId:'d2', placedAt:'2025-09-10 09:10'},
+      {id:1003, customer:'Meera J', address:'Indiranagar', items:['Veg Thali'], amount:210, status:'delivered', driverId:'d1', placedAt:'2025-09-09 20:15'},
+      {id:1004, customer:'Siddharth', address:'Jayanagar', items:['Masala Dosa','Coffee'], amount:150, status:'pending', driverId:null, placedAt:'2025-09-10 10:05'},
+      {id:1005, customer:'Pooja R', address:'TB Road', items:['Butter Chicken','Rice'], amount:510, status:'pending', driverId:null, placedAt:'2025-09-10 10:10'},
+    ];
+
+    // State
+    let ORDERS = JSON.parse(localStorage.getItem('demo_orders')) || sampleOrders.slice();
+    let DRIVERS = JSON.parse(localStorage.getItem('demo_drivers')) || sampleDrivers.slice();
+
+    // Utilities
+    function byId(id){return document.getElementById(id)}
+    function formatCurrency(n){return '₹' + n.toFixed(0)}
+    function nowISO(){return new Date().toLocaleString()}
+
+    // Render stats
+    function renderStats(){
+      const orders24 = ORDERS.filter(o => true).length;
+      const revenueToday = ORDERS.reduce((s,o)=>s+o.amount,0);
+      const active = ORDERS.filter(o=>o.status==='onroute').length;
+      const availableDrivers = DRIVERS.filter(d=>d.status==='available').length;
+
+      byId('statOrders').innerText = orders24;
+      byId('statRevenue').innerText = formatCurrency(revenueToday);
+      byId('statActive').innerText = active;
+      byId('statDrivers').innerText = availableDrivers;
+      byId('lastUpdated').innerText = nowISO();
+    }
+
+    // Render orders table
+    function renderOrders(filter='all', search=''){
+      const tbody = document.querySelector('#ordersTable tbody');
+      tbody.innerHTML = '';
+      const rows = ORDERS.filter(o => filter==='all' ? true : o.status===filter)
+                         .filter(o => {
+                           if(!search) return true;
+                           const s = search.toLowerCase();
+                           return (''+o.id).includes(s) || o.customer.toLowerCase().includes(s) || o.address.toLowerCase().includes(s);
+                         });
+
+      rows.forEach(o => {
+        const tr = document.createElement('tr');
+        const driver = DRIVERS.find(d=>d.id===o.driverId);
+        tr.innerHTML = `
+          <td>#${o.id}</td>
+          <td>${o.customer}</td>
+          <td class="small muted">${o.address}</td>
+          <td class="small">${o.items.join(', ')}</td>
+          <td>${formatCurrency(o.amount)}</td>
+          <td>${renderStatus(o.status)}</td>
+          <td>${driver ? driver.name : '<span class="muted small">—</span>'}</td>
+          <td class="actions">
+            <button class="btn ghost small" data-action="view" data-id="${o.id}">View</button>
+            <button class="btn primary small" data-action="assign" data-id="${o.id}">${o.driverId ? 'Reassign' : 'Assign'}</button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderStatus(s){
+      if(s==='pending') return '<span class="badge pending">Pending</span>';
+      if(s==='onroute') return '<span class="badge onroute">On route</span>';
+      if(s==='delivered') return '<span class="badge delivered">Delivered</span>';
+      return s;
+    }
+
+    function renderDrivers(){
+      const wrap = byId('driversList'); wrap.innerHTML = '';
+      DRIVERS.forEach(d=>{
+        const el = document.createElement('div'); el.className = 'driver';
+        el.innerHTML = `<div style="width:44px;height:44px;border-radius:999px;background:#eef2ff;display:flex;align-items:center;justify-content:center;font-weight:700">${d.name.split(' ').map(x=>x[0]).slice(0,2).join('')}</div>
+                        <div style="flex:1">
+                          <div style="font-weight:700">${d.name}</div>
+                          <div class="small muted">${d.vehicle} · ${d.status}</div>
+                        </div>
+                        <div>
+                          <button class="btn ghost small" data-driver="${d.id}">Make busy</button>
+                        </div>`;
+        wrap.appendChild(el);
+      });
+    }
+
+    // Modal helpers
+    function openModal(html){
+      const root = byId('modalRoot');
+      root.style.display = 'block';
+      root.innerHTML = `<div class="modal-backdrop" onclick="closeModal(event)"><div class="modal" onclick="event.stopPropagation()">${html}</div></div>`;
+    }
+    function closeModal(evt){
+      const root = byId('modalRoot'); root.style.display='none'; root.innerHTML='';
+    }
+
+    // Actions: view order / assign driver
+    function showOrderDetails(orderId){
+      const o = ORDERS.find(x=>x.id==orderId);
+      if(!o) return alert('Order not found');
+      const assigned = DRIVERS.find(d=>d.id===o.driverId);
+      const driverOptions = DRIVERS.map(d=>`<option value="${d.id}" ${d.id===o.driverId? 'selected':''}>${d.name} — ${d.status}</option>`).join('');
+      openModal(`
+        <h3>Order #${o.id}</h3>
+        <div style="display:flex;gap:18px;margin-top:8px">
+          <div style="flex:1">
+            <div><strong>Customer:</strong> ${o.customer}</div>
+            <div><strong>Address:</strong> ${o.address}</div>
+            <div><strong>Items:</strong> ${o.items.join(', ')}</div>
+            <div><strong>Amount:</strong> ${formatCurrency(o.amount)}</div>
+            <div style="margin-top:10px"><strong>Status:</strong> ${renderStatus(o.status)}</div>
+          </div>
+          <div style="width:220px">
+            <label class="small muted">Assign driver</label>
+            <select id="modalDriverSelect" style="width:100%;padding:8px;border-radius:8px;margin-top:6px">${driverOptions}</select>
+            <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+              <button class="btn ghost" onclick="closeModal()">Cancel</button>
+              <button class="btn primary" onclick="assignDriver(${o.id})">Assign</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function assignDriver(orderId){
+      const sel = byId('modalDriverSelect');
+      const driverId = sel.value || null;
+      const oIdx = ORDERS.findIndex(o=>o.id==orderId);
+      if(oIdx===-1) return alert('Order missing');
+
+      ORDERS[oIdx].driverId = driverId;
+      if(driverId){
+        ORDERS[oIdx].status = 'onroute';
+      }
+      persistState();
+      closeModal();
+      renderAll();
+    }
+
+    function toggleDriverBusy(driverId){
+      const idx = DRIVERS.findIndex(d=>d.id===driverId);
+      if(idx===-1) return;
+      DRIVERS[idx].status = DRIVERS[idx].status === 'available' ? 'on-delivery' : 'available';
+      persistState(); renderAll();
+    }
+
+    // Export CSV
+    function exportCSV(){
+      const header = ['Order ID','Customer','Address','Items','Amount','Status','Driver','Placed At'];
+      const rows = ORDERS.map(o=>[
+        o.id, o.customer, o.address, `"${o.items.join('; ')}"`, o.amount, o.status, (DRIVERS.find(d=>d.id===o.driverId)||{}).name || '', o.placedAt
+      ]);
+      const csv = [header.join(','), ...rows.map(r=>r.join(','))].join('\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'orders.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // Persistence
+    function persistState(){
+      localStorage.setItem('demo_orders', JSON.stringify(ORDERS));
+      localStorage.setItem('demo_drivers', JSON.stringify(DRIVERS));
+    }
+
+    // Render everything
+    function renderAll(){
+      renderStats();
+      const filter = byId('filterStatus').value;
+      const search = byId('globalSearch').value.trim();
+      renderOrders(filter, search);
+      renderDrivers();
+    }
+
+    // Events
+    document.addEventListener('click', (e)=>{
+      const viewBtn = e.target.closest('[data-action="view"]');
+      const assignBtn = e.target.closest('[data-action="assign"]');
+      const driverBtn = e.target.closest('[data-driver]');
+      if(viewBtn) showOrderDetails(viewBtn.dataset.id);
+      if(assignBtn) showOrderDetails(assignBtn.dataset.id);
+      if(driverBtn) toggleDriverBusy(driverBtn.dataset.driver);
+    });
+
+    byId('filterStatus').addEventListener('change', ()=>renderAll());
+    byId('globalSearch').addEventListener('input', ()=>renderAll());
+    byId('refreshBtn').addEventListener('click', ()=>{ renderAll(); alert('Refreshed (local demo)') });
+    byId('exportCsv').addEventListener('click', exportCSV);
+
+    // initial
+    renderAll();
+
+    // small helper to reset demo (dev only) - accessible from console: window.resetDemo();
+    window.resetDemo = function(){ localStorage.removeItem('demo_orders'); localStorage.removeItem('demo_drivers'); location.reload(); }
+  </script>
+
+</body>
+</html>
